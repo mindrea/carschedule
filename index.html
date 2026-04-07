@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>학원 차량 스케줄</title>
+<style>
+  :root {
+    --bg: #f4f4f4;
+    --surface: #ffffff;
+    --primary: #1a237e;
+    --depart-header: #1a237e;
+    --arrive-header: #1b5e20;
+    --mixed-header: #4a148c;
+    --hwangsung: #1a1a2e;
+    --elite: #2e7d32;
+    --haewon: #1565c0;
+    --text: #212121;
+    --text2: #616161;
+    --border: #e0e0e0;
+    --now: #c62828;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: var(--text); min-height: 100vh; }
+
+  .header { background: var(--primary); color: #fff; padding: 16px 20px 12px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+  .header-title { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 12px; }
+  .header-time { font-size: 14px; opacity: 0.8; }
+
+  .car-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .car-btn {
+    flex: 1; padding: 12px 0; font-size: 18px; font-weight: 700;
+    border: 2px solid rgba(255,255,255,0.4); border-radius: 10px;
+    background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.7);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .car-btn.active { background: #fff; color: var(--primary); border-color: #fff; }
+
+  .day-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .day-btn {
+    flex-shrink: 0; padding: 8px 18px; font-size: 16px; font-weight: 600;
+    border: 1.5px solid rgba(255,255,255,0.35); border-radius: 20px;
+    background: transparent; color: rgba(255,255,255,0.65); cursor: pointer;
+  }
+  .day-btn.active { background: rgba(255,255,255,0.25); color: #fff; border-color: rgba(255,255,255,0.8); }
+
+  .legend { display: flex; gap: 16px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .leg { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+  .leg-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+  .content { padding: 12px; }
+
+  .time-block { background: var(--surface); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  .block-header {
+    padding: 14px 16px; display: flex; align-items: center; gap: 10px;
+    color: #fff; font-size: 24px; font-weight: 700;
+  }
+  .block-header.depart { background: var(--depart-header); }
+  .block-header.arrive { background: var(--arrive-header); }
+  .block-header.mixed { background: var(--mixed-header); }
+
+  .type-pill { font-size: 13px; font-weight: 600; background: rgba(255,255,255,0.2); padding: 3px 10px; border-radius: 20px; }
+  .now-pill { font-size: 13px; font-weight: 700; background: var(--now); padding: 3px 10px; border-radius: 20px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  .stop { display: flex; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border); align-items: flex-start; }
+  .stop:first-child { border-top: none; }
+  .s-time { font-size: 18px; font-weight: 700; min-width: 52px; color: var(--text2); padding-top: 2px; }
+  .s-body { flex: 1; }
+  .s-place { font-size: 16px; font-weight: 700; color: var(--text2); margin-bottom: 6px; }
+  .s-names { font-size: 20px; font-weight: 600; line-height: 1.7; }
+  .hw { color: var(--hwangsung); }
+  .el { color: var(--elite); }
+  .ha { color: var(--haewon); }
+
+  .empty { padding: 60px 20px; text-align: center; }
+  .empty-icon { font-size: 48px; margin-bottom: 16px; }
+  .empty-text { font-size: 18px; color: var(--text2); line-height: 1.6; }
+
+  .current-time-bar { background: #fff3e0; border-left: 4px solid #f57c00; padding: 10px 16px; font-size: 15px; font-weight: 600; color: #e65100; margin-bottom: 14px; border-radius: 0 10px 10px 0; }
+
+  @media (min-width: 600px) {
+    .content { max-width: 520px; margin: 0 auto; }
+    .legend { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+    <div class="header-title">🚌 학원 차량 스케줄</div>
+    <div class="header-time" id="clockDisplay"></div>
+  </div>
+  <div class="car-row">
+    <button class="car-btn active" onclick="selectCar(1)">1호차</button>
+    <button class="car-btn" onclick="selectCar(3)">3호차</button>
+    <button class="car-btn" onclick="selectCar(5)">5호차</button>
+  </div>
+  <div class="day-row" id="dayRow">
+    <button class="day-btn active" onclick="selectDay('월')">월요일</button>
+    <button class="day-btn" onclick="selectDay('화')">화요일</button>
+    <button class="day-btn" onclick="selectDay('수')">수요일</button>
+    <button class="day-btn" onclick="selectDay('목')">목요일</button>
+    <button class="day-btn" onclick="selectDay('금')">금요일</button>
+  </div>
+</div>
+
+<div class="legend">
+  <div class="leg"><div class="leg-dot" style="background:var(--hwangsung)"></div><span>황성점 등원</span></div>
+  <div class="leg"><div class="leg-dot" style="background:var(--elite)"></div><span>엘리트관 등원</span></div>
+  <div class="leg"><div class="leg-dot" style="background:var(--haewon)"></div><span>하원</span></div>
+</div>
+
+<div class="content" id="content"></div>
+
+<script>
+// ============================================================
+// 📋 스케줄 데이터
+// 수정방법: 각 stop의 names 배열에서
+//   color: "황성" = 황성점 등원 (검정)
+//   color: "엘리트" = 엘리트관 등원 (초록)
+//   color: "하원" = 하원 (파랑)
+// type: "등원" | "하원" | "혼합"
+// ============================================================
+
+const DATA = {
+
+// ──────────────────────────────────────────────
+// 1호차
+// ──────────────────────────────────────────────
+1: {
+월: [
+  { hour:"13:00", type:"하원", stops:[
+    { time:"13:55", place:"유림초정문", names:[{name:"이돈관",color:"하원"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:50", place:"용황초정문", names:[
+      {name:"전현후",color:"황성"},{name:"배준형",color:"황성"},{name:"김영빈",color:"황성"},
+      {name:"류현섭",color:"황성"},{name:"이우경",color:"황성"},{name:"홍연주",color:"황성"},
+      {name:"김세은",color:"황성"},{name:"박서인",color:"황성"},
+      {name:"김태은",color:"엘리트"},{name:"홍지민",color:"엘리트"},{name:"신진주",color:"황성"}
+    ]},
+    { time:"14:50", place:"용황초정문", names:[{name:"주아연",color:"황성"}] },
+    { time:"14:55", place:"두산위브", names:[{name:"전태희",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"눈높이", names:[{name:"이돈관",color:"하원"}] },
+    { time:"15:35", place:"동천푸지엘문", names:[{name:"이승훈",color:"황성"}] },
+    { time:"15:35", place:"동천우방후문", names:[{name:"최정우",color:"황성"}] },
+    { time:"15:35", place:"미래종합상사", names:[{name:"박준제",color:"황성"}] },
+    { time:"15:45", place:"송정문구", names:[{name:"권다현",color:"엘리트"}] },
+    { time:"15:45", place:"리틀피아노", names:[{name:"박하진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:15", place:"비룡태권도", names:[{name:"배준형",color:"하원"},{name:"김영빈",color:"하원"}] },
+    { time:"16:15", place:"리틀피아노", names:[{name:"주아연",color:"하원"},{name:"류현섭",color:"하원"},{name:"김태은",color:"하원"}] },
+    { time:"16:20", place:"동천푸지엘문", names:[{name:"류시아",color:"황성"}] },
+    { time:"16:20", place:"대신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"16:20", place:"동천우방후문", names:[{name:"김라온",color:"황성"}] },
+    { time:"16:30", place:"삼환나우빌", names:[{name:"김건우",color:"황성"}] },
+    { time:"16:40", place:"대천후문", names:[{name:"허윤",color:"황성"}] },
+    { time:"16:40", place:"동천푸지후문", names:[{name:"임지현",color:"황성"}] },
+    { time:"16:45", place:"동천우방후문", names:[{name:"윤예슬",color:"황성"}] },
+    { time:"16:45", place:"화랑검도관", names:[{name:"박시언",color:"황성"}] },
+    { time:"16:50", place:"두산정문", names:[{name:"이승준",color:"하원"},{name:"정현서",color:"하원"}] },
+    { time:"16:50", place:"베스티움", names:[{name:"조은설",color:"황성"}] },
+    { time:"16:55", place:"현대5차505동", names:[{name:"노현우",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"두산정문", names:[{name:"박하진",color:"하원"},{name:"정도유",color:"하원"}] },
+    { time:"17:20", place:"동보에이스5차", names:[{name:"정은재",color:"하원"}] },
+    { time:"17:20", place:"동천푸지엘문", names:[{name:"이승훈",color:"하원"}] },
+    { time:"17:20", place:"동천우방후문", names:[{name:"박준제",color:"하원"}] },
+    { time:"17:20", place:"삼성아파트", names:[{name:"최정우",color:"하원"}] },
+    { time:"17:30", place:"삼성1차아파트정문", names:[{name:"최원혁",color:"하원"}] },
+    { time:"17:35", place:"경주소방서", names:[{name:"김태현",color:"하원"},{name:"김나경",color:"하원"}] },
+    { time:"17:45", place:"우주로얄", names:[{name:"김단하",color:"하원"}] }
+  ]},
+  { hour:"18:00", type:"혼합", stops:[
+    { time:"18:15", place:"두산위브", names:[{name:"이승헌",color:"하원"},{name:"김하성",color:"하원"},{name:"한원진",color:"하원"}] },
+    { time:"18:15", place:"송정문구", names:[{name:"권다현",color:"하원"}] },
+    { time:"18:15", place:"동천우방정문", names:[{name:"박서인",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:15", place:"현대5차505동", names:[{name:"노현우",color:"하원"}] },
+    { time:"19:20", place:"동천우방정문", names:[{name:"허윤",color:"하원"}] },
+    { time:"19:20", place:"동천푸지엘문", names:[{name:"임지현",color:"하원"}] },
+    { time:"19:20", place:"동천우방후문", names:[{name:"윤예슬",color:"하원"},{name:"박서인",color:"하원"}] },
+    { time:"19:30", place:"삼환나우빌", names:[{name:"김건우",color:"하원"}] }
+  ]}
+],
+
+화: [
+  { hour:"13:00", type:"하원", stops:[
+    { time:"13:55", place:"유림초정문", names:[{name:"이돈관",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:50", place:"용황초정문", names:[
+      {name:"전현후",color:"황성"},{name:"배준형",color:"황성"},{name:"김영빈",color:"황성"},
+      {name:"류현섭",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},
+      {name:"홍연주",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},
+      {name:"청유아",color:"황성"},
+      {name:"김태은",color:"엘리트"},{name:"홍지민",color:"엘리트"},{name:"신진주",color:"황성"}
+    ]},
+    { time:"14:50", place:"용황초정문", names:[{name:"주아연",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"눈높이", names:[{name:"이돈관",color:"하원"}] },
+    { time:"15:35", place:"동천푸지엘문", names:[{name:"이승훈",color:"황성"},{name:"이유경",color:"엘리트"}] },
+    { time:"15:35", place:"동천우방후문", names:[{name:"최정우",color:"황성"}] },
+    { time:"15:35", place:"미래종합상사", names:[{name:"박준제",color:"황성"}] },
+    { time:"15:45", place:"송정문구", names:[{name:"권다현",color:"엘리트"}] },
+    { time:"15:45", place:"리틀피아노", names:[{name:"박하진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:15", place:"비룡태권도", names:[{name:"배준형",color:"하원"},{name:"김영빈",color:"하원"}] },
+    { time:"16:15", place:"리틀피아노", names:[{name:"류현섭",color:"하원"},{name:"김태은",color:"하원"}] },
+    { time:"16:20", place:"동천푸지엘문", names:[{name:"류시아",color:"황성"}] },
+    { time:"16:20", place:"대신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"16:20", place:"동천우방후문", names:[{name:"김라온",color:"황성"}] },
+    { time:"16:40", place:"동천우방정문해법수학", names:[{name:"박시언",color:"황성"}] },
+    { time:"16:45", place:"용황초정문", names:[{name:"김태용",color:"황성"}] },
+    { time:"16:50", place:"두산위브정문", names:[{name:"박서연",color:"하원"}] },
+    { time:"16:55", place:"현대5차501동", names:[{name:"한선",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"두산정문", names:[{name:"박하진",color:"하원"},{name:"정도유",color:"하원"}] },
+    { time:"17:20", place:"동보에이스5차", names:[{name:"정은재",color:"하원"}] },
+    { time:"17:20", place:"동천푸지엘문", names:[{name:"이승훈",color:"하원"}] },
+    { time:"17:20", place:"동천우방후문", names:[{name:"박준제",color:"하원"},{name:"최정우",color:"하원"}] },
+    { time:"17:50", place:"새마을금고GS25", names:[{name:"김소유",color:"하원"}] },
+    { time:"17:50", place:"쿠우쿠우", names:[{name:"김은호",color:"하원"}] },
+    { time:"17:50", place:"황성휴포레", names:[{name:"황현서",color:"하원"},{name:"황준서",color:"하원"},{name:"권민석",color:"엘리트"},{name:"김승헌",color:"엘리트"}] },
+    { time:"17:55", place:"한신내내치킨", names:[{name:"홍은서",color:"황성"}] }
+  ]}
+],
+
+수: [
+  { hour:"13:00", type:"하원", stops:[
+    { time:"13:55", place:"유림초정문", names:[{name:"이돈관",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:50", place:"용황초정문", names:[
+      {name:"전현후",color:"황성"},{name:"배준형",color:"황성"},{name:"김영빈",color:"황성"},
+      {name:"류현섭",color:"황성"},{name:"이우경",color:"황성"},{name:"홍연주",color:"황성"},
+      {name:"김세은",color:"황성"},{name:"박서인",color:"황성"},
+      {name:"김태은",color:"엘리트"},{name:"홍지민",color:"엘리트"}
+    ]},
+    { time:"14:50", place:"용황초정문", names:[{name:"주아연",color:"황성"}] },
+    { time:"14:55", place:"두산위브", names:[{name:"전태희",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"14:55", place:"웰스테이트", names:[{name:"김사랑",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"눈높이", names:[{name:"이돈관",color:"하원"}] },
+    { time:"15:35", place:"동천푸지엘문", names:[{name:"이승훈",color:"황성"}] },
+    { time:"15:35", place:"동천우방후문", names:[{name:"최정우",color:"황성"}] },
+    { time:"15:35", place:"미래종합상사", names:[{name:"박준제",color:"황성"}] },
+    { time:"15:45", place:"송정문구", names:[{name:"권다현",color:"엘리트"}] },
+    { time:"15:45", place:"리틀피아노", names:[{name:"박하진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:15", place:"비룡태권도", names:[{name:"배준형",color:"하원"},{name:"김영빈",color:"하원"},{name:"주아연",color:"하원"}] },
+    { time:"16:20", place:"동천푸지엘문", names:[{name:"류시아",color:"황성"}] },
+    { time:"16:20", place:"대신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"16:20", place:"동천우방후문", names:[{name:"김라온",color:"황성"}] },
+    { time:"16:30", place:"삼환나우빌", names:[{name:"김건우",color:"하원"}] },
+    { time:"16:40", place:"동천푸지후문", names:[{name:"임지현",color:"황성"}] },
+    { time:"16:45", place:"동천우방후문", names:[{name:"윤예슬",color:"황성"}] },
+    { time:"16:50", place:"두산정문", names:[{name:"이승준",color:"하원"},{name:"정현서",color:"하원"}] },
+    { time:"16:50", place:"베스티움", names:[{name:"조은설",color:"황성"}] },
+    { time:"16:55", place:"현대5차505동", names:[{name:"노현우",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"두산정문", names:[{name:"박하진",color:"하원"},{name:"정도유",color:"하원"}] },
+    { time:"17:20", place:"동보에이스5차", names:[{name:"정은재",color:"하원"}] },
+    { time:"17:20", place:"동천푸지엘문", names:[{name:"이승훈",color:"하원"}] },
+    { time:"17:20", place:"동천우방후문", names:[{name:"박준제",color:"하원"},{name:"최정우",color:"하원"}] },
+    { time:"17:30", place:"삼성1차아파트정문", names:[{name:"최원혁",color:"하원"}] },
+    { time:"17:35", place:"경주소방서", names:[{name:"김태현",color:"하원"},{name:"김나경",color:"하원"}] },
+    { time:"17:45", place:"우주로얄", names:[{name:"김단하",color:"하원"}] }
+  ]}
+],
+
+목: [
+  { hour:"13:00", type:"하원", stops:[
+    { time:"13:55", place:"유림초정문", names:[{name:"이돈관",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:50", place:"용황초정문", names:[
+      {name:"전현후",color:"황성"},{name:"배준형",color:"황성"},{name:"류현섭",color:"황성"},
+      {name:"홍연주",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},
+      {name:"김태은",color:"엘리트"},{name:"홍지민",color:"엘리트"},{name:"신진주",color:"황성"}
+    ]},
+    { time:"14:50", place:"용황초정문", names:[{name:"주아연",color:"황성"}] },
+    { time:"14:55", place:"두산위브", names:[{name:"전태희",color:"황성"}] },
+    { time:"14:55", place:"웰스테이트", names:[{name:"김사랑",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"눈높이", names:[{name:"이돈관",color:"하원"}] },
+    { time:"15:35", place:"동천푸지엘문", names:[{name:"이승훈",color:"황성"},{name:"이유경",color:"엘리트"}] },
+    { time:"15:35", place:"동천우방후문", names:[{name:"최정우",color:"황성"}] },
+    { time:"15:35", place:"미래종합상사", names:[{name:"박준제",color:"황성"}] },
+    { time:"15:45", place:"용황초정문", names:[{name:"정도유",color:"황성"}] },
+    { time:"15:45", place:"리틀피아노", names:[{name:"박하진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:15", place:"비룡태권도", names:[{name:"배준형",color:"하원"},{name:"김영빈",color:"하원"}] },
+    { time:"16:15", place:"리틀피아노", names:[{name:"류현섭",color:"하원"},{name:"김태은",color:"하원"}] },
+    { time:"16:20", place:"동천푸지엘문", names:[{name:"류시아",color:"황성"}] },
+    { time:"16:20", place:"동천우방후문", names:[{name:"김라온",color:"황성"}] },
+    { time:"16:40", place:"동천우방정문해법수학", names:[{name:"박시언",color:"황성"}] },
+    { time:"16:50", place:"두산위브정문", names:[{name:"강태용",color:"하원"},{name:"박서연",color:"하원"}] },
+    { time:"16:55", place:"현대5차501동", names:[{name:"한선",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"두산정문", names:[{name:"박하진",color:"하원"},{name:"정도유",color:"하원"}] },
+    { time:"17:20", place:"동보에이스5차", names:[{name:"정은재",color:"하원"}] },
+    { time:"17:20", place:"동천푸지엘문", names:[{name:"이승훈",color:"하원"}] },
+    { time:"17:20", place:"동천우방후문", names:[{name:"박준제",color:"하원"},{name:"최정우",color:"하원"}] },
+    { time:"17:50", place:"새마을금고GS25", names:[{name:"김소유",color:"하원"}] },
+    { time:"17:50", place:"쿠우쿠우", names:[{name:"김은호",color:"하원"}] },
+    { time:"17:50", place:"황성휴포레", names:[{name:"황현서",color:"하원"},{name:"황준서",color:"하원"},{name:"권민석",color:"엘리트"},{name:"김승헌",color:"엘리트"}] },
+    { time:"17:55", place:"한신내내치킨", names:[{name:"홍은서",color:"황성"}] }
+  ]}
+],
+
+금: [
+  { hour:"13:00", type:"하원", stops:[
+    { time:"13:55", place:"유림초정문", names:[{name:"이돈관",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:35", place:"동천푸지엘문", names:[{name:"류시아",color:"황성"}] },
+    { time:"14:35", place:"대신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"14:45", place:"황성초후문", names:[{name:"이유경",color:"엘리트"}] },
+    { time:"14:45", place:"용황초정문", names:[
+      {name:"전현후",color:"황성"},{name:"배준형",color:"황성"},{name:"김영빈",color:"황성"},
+      {name:"류현섭",color:"황성"},{name:"홍연주",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"}
+    ]},
+    { time:"14:55", place:"송정문구", names:[{name:"권다현",color:"엘리트"}] },
+    { time:"14:55", place:"용황초정문", names:[{name:"주아연",color:"황성"}] },
+    { time:"14:55", place:"두산위브", names:[{name:"전태희",color:"황성"},{name:"이우경",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"개그스토리", names:[{name:"이돈관",color:"하원"}] },
+    { time:"15:35", place:"동천푸지엘문", names:[{name:"이승훈",color:"황성"}] },
+    { time:"15:35", place:"동천우방후문", names:[{name:"최정우",color:"황성"}] },
+    { time:"15:35", place:"미래종합상사", names:[{name:"박준제",color:"황성"}] },
+    { time:"15:45", place:"리틀피아노", names:[{name:"박하진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:15", place:"비룡태권도", names:[{name:"배준형",color:"하원"},{name:"김영빈",color:"하원"},{name:"주아연",color:"하원"}] },
+    { time:"16:20", place:"동천푸지엘문", names:[{name:"류시아",color:"하원"}] },
+    { time:"16:20", place:"대신2차후문", names:[{name:"이에지",color:"하원"}] },
+    { time:"16:20", place:"동천우방후문", names:[{name:"김라온",color:"하원"}] },
+    { time:"16:35", place:"황성초후문", names:[{name:"최정옥",color:"엘리트"}] },
+    { time:"16:50", place:"동천우방정문해법수학", names:[{name:"박시언",color:"황성"}] },
+    { time:"16:50", place:"두산위브정문", names:[{name:"강태용",color:"하원"},{name:"박서연",color:"하원"},{name:"손지연",color:"엘리트"},{name:"이승현",color:"엘리트"}] },
+    { time:"16:55", place:"현대5차501동", names:[{name:"한선",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"두산정문", names:[{name:"박하진",color:"하원"},{name:"정도유",color:"하원"},{name:"정현준",color:"하원"},{name:"송명인",color:"하원"},{name:"김하성",color:"하원"},{name:"한현진",color:"하원"}] },
+    { time:"17:15", place:"송정문구", names:[{name:"권다현",color:"엘리트"}] },
+    { time:"17:20", place:"동보에이스5차", names:[{name:"정은재",color:"하원"}] },
+    { time:"17:20", place:"동천푸지엘문", names:[{name:"이유경",color:"하원"},{name:"이승훈",color:"하원"}] },
+    { time:"17:20", place:"동천우방후문", names:[{name:"박준제",color:"하원"},{name:"최정우",color:"하원"}] },
+    { time:"17:30", place:"삼환나우빌", names:[{name:"이건우",color:"하원"}] },
+    { time:"17:40", place:"동천푸지엘문", names:[{name:"허윤",color:"하원"}] },
+    { time:"17:40", place:"동천푸지후문", names:[{name:"임지현",color:"하원"}] },
+    { time:"17:40", place:"동천우방후문", names:[{name:"윤예슬",color:"하원"}] },
+    { time:"17:50", place:"두산정문", names:[{name:"이승준",color:"하원"},{name:"정현서",color:"하원"}] }
+  ]}
+]
+},
+
+// ──────────────────────────────────────────────
+// 3호차
+// ──────────────────────────────────────────────
+3: {
+월: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:50", place:"금창초정문", names:[{name:"최효승",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:40", place:"다신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"14:40", place:"황성초후문", names:[{name:"류우천",color:"황성"}] },
+    { time:"14:50", place:"이린한후문", names:[{name:"최우천",color:"황성"},{name:"정다연",color:"황성"},{name:"김하눈",color:"황성"},{name:"김바다",color:"황성"},{name:"김시아",color:"황성"}] },
+    { time:"14:50", place:"유림초정문", names:[{name:"김정운",color:"황성"},{name:"김사청",color:"황성"},{name:"김다",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"금창빌나라태권도앞", names:[{name:"최효승",color:"하원"}] },
+    { time:"15:45", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"정도유",color:"하원"},{name:"이승헌",color:"하원"},{name:"김하성",color:"하원"}] },
+    { time:"15:50", place:"이린한후문", names:[{name:"이채민",color:"황성"},{name:"이유진",color:"황성"}] },
+    { time:"15:50", place:"유림초정문", names:[{name:"박하진",color:"황성"},{name:"이지연",color:"황성"},{name:"황윤솔",color:"황성"},{name:"선유환",color:"황성"},{name:"박예솔",color:"황성"},{name:"유서진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:20", place:"두산정문", names:[{name:"전현후",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},{name:"김영빈",color:"황성"},{name:"홍연주",color:"황성"},{name:"주아연",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"16:40", place:"황성KCC", names:[{name:"김시헌",color:"황성"}] },
+    { time:"16:45", place:"두산3차", names:[{name:"최우환",color:"황성"}] },
+    { time:"16:50", place:"이린한정문", names:[{name:"구청건",color:"황성"}] },
+    { time:"16:50", place:"이린한후문", names:[{name:"김지훈",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"금창새헌", names:[{name:"김은호",color:"하원"},{name:"김사은",color:"하원"}] },
+    { time:"17:15", place:"새청비스정류장", names:[{name:"최원훈",color:"하원"}] },
+    { time:"17:25", place:"현곡푸지차정류장", names:[{name:"한채희",color:"하원"},{name:"한아윤",color:"하원"},{name:"김가연",color:"하원"},{name:"노자한",color:"하원"},{name:"이서은",color:"하원"}] },
+    { time:"17:25", place:"선유새변청류장", names:[{name:"김은서",color:"하원"},{name:"선유환",color:"하원"},{name:"유주헌",color:"하원"}] },
+    { time:"17:40", place:"자이트레", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:50", place:"금창신한토탈107동", names:[{name:"한은진",color:"하원"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"신한토탈107동", names:[{name:"하진조",color:"하원"}] },
+    { time:"18:25", place:"선유새변청류장", names:[{name:"남하연",color:"하원"},{name:"최수빈",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:10", place:"이린한정문", names:[{name:"김주환",color:"하원"}] },
+    { time:"19:15", place:"정수4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:20", place:"현곡푸지차", names:[{name:"손원우",color:"하원"},{name:"구하은",color:"하원"},{name:"박지민",color:"하원"}] }
+  ]},
+  { hour:"20:00", type:"하원", stops:[
+    { time:"20:40", place:"금창신한토탈107동", names:[{name:"한은진",color:"하원"}] },
+    { time:"20:50", place:"자이트레", names:[{name:"박승윤",color:"하원"}] }
+  ]},
+  { hour:"22:50", type:"하원", stops:[
+    { time:"23:00", place:"자이트레", names:[{name:"서하민",color:"하원"}] }
+  ]}
+],
+화: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:50", place:"금창초정문", names:[{name:"최효승",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:45", place:"황성초후문", names:[{name:"류시아",color:"황성"},{name:"이에지",color:"황성"}] },
+    { time:"14:50", place:"이린한후문", names:[{name:"최우천",color:"황성"},{name:"정다연",color:"황성"},{name:"김하눈",color:"황성"},{name:"김시아",color:"황성"}] },
+    { time:"14:50", place:"유림초정문", names:[{name:"김정운",color:"황성"},{name:"김사청",color:"황성"},{name:"김다",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"금창빌나라태권도앞", names:[{name:"최효승",color:"하원"}] },
+    { time:"15:45", place:"유림초정문", names:[{name:"권나일",color:"엘리트"},{name:"김삼헌",color:"황성"}] },
+    { time:"15:50", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"손지연",color:"하원"},{name:"정현준",color:"하원"}] },
+    { time:"15:50", place:"황성휴포레", names:[{name:"황현서",color:"하원"},{name:"황준서",color:"하원"},{name:"권민석",color:"엘리트"},{name:"김승헌",color:"엘리트"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:20", place:"두산정문", names:[{name:"전현후",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},{name:"홍연주",color:"황성"},{name:"세은",color:"황성"},{name:"주아연",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"16:40", place:"황성KCC", names:[{name:"김시헌",color:"황성"},{name:"선재역",color:"황성"}] },
+    { time:"16:50", place:"이린한후문", names:[{name:"박승지",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"금창새헌", names:[{name:"김은호",color:"하원"},{name:"김사은",color:"하원"}] },
+    { time:"17:15", place:"새청비스정류장", names:[{name:"최원훈",color:"하원"}] },
+    { time:"17:25", place:"현곡푸지차정류장", names:[{name:"한채희",color:"하원"},{name:"한아윤",color:"하원"},{name:"김가연",color:"하원"},{name:"노자한",color:"하원"},{name:"이서은",color:"하원"}] },
+    { time:"17:25", place:"선유새변청류장", names:[{name:"김은서",color:"하원"},{name:"선유환",color:"하원"},{name:"유주헌",color:"하원"}] },
+    { time:"17:40", place:"선유새변청류장", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:50", place:"금창신한토탈107동", names:[{name:"한은진",color:"하원"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"신한토탈107동", names:[{name:"하진조",color:"하원"},{name:"김지민",color:"하원"},{name:"성명일",color:"하원"},{name:"정헌",color:"하원"}] },
+    { time:"18:25", place:"선유새변청류장", names:[{name:"남하연",color:"하원"},{name:"최수빈",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:10", place:"이린한정문", names:[{name:"김주환",color:"하원"},{name:"이다인",color:"하원"},{name:"김도연",color:"하원"},{name:"노유환",color:"하원"},{name:"구경한",color:"하원"}] },
+    { time:"19:10", place:"이린한후문", names:[{name:"박승지",color:"하원"}] },
+    { time:"19:15", place:"두산4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:20", place:"현곡푸지차", names:[{name:"손원우",color:"하원"},{name:"구하은",color:"하원"},{name:"박지민",color:"하원"}] }
+  ]},
+  { hour:"20:00", type:"하원", stops:[
+    { time:"20:15", place:"현곡푸지차", names:[{name:"이지훈",color:"하원"}] },
+    { time:"20:20", place:"자이트레", names:[{name:"서하민",color:"하원"}] },
+    { time:"20:50", place:"현곡푸지차정문", names:[{name:"신수한",color:"하원"}] },
+    { time:"20:50", place:"현곡푸지차", names:[{name:"박영우",color:"하원"}] }
+  ]},
+  { hour:"22:50", type:"하원", stops:[
+    { time:"23:00", place:"자이트레", names:[{name:"서하민",color:"하원"}] }
+  ]}
+],
+수: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:50", place:"금창초정문", names:[{name:"최효승",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:40", place:"다신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"14:50", place:"이린한후문", names:[{name:"최우천",color:"황성"},{name:"정다연",color:"황성"},{name:"김하눈",color:"황성"},{name:"김바다",color:"황성"},{name:"김시아",color:"황성"}] },
+    { time:"14:50", place:"유림초정문", names:[{name:"김정운",color:"황성"},{name:"김사청",color:"황성"},{name:"김다",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"금창빌나라태권도앞", names:[{name:"최효승",color:"하원"}] },
+    { time:"15:45", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"정도유",color:"하원"},{name:"이승헌",color:"하원"},{name:"김하성",color:"하원"}] },
+    { time:"15:45", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"정현준",color:"하원"},{name:"정현서",color:"하원"},{name:"송명인",color:"하원"}] },
+    { time:"15:50", place:"이린한후문", names:[{name:"이채민",color:"황성"},{name:"이유진",color:"황성"}] },
+    { time:"15:50", place:"유림초정문", names:[{name:"박하진",color:"황성"},{name:"이지연",color:"황성"},{name:"황윤솔",color:"황성"},{name:"선유환",color:"황성"},{name:"박예솔",color:"황성"},{name:"유서진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:20", place:"두산정문", names:[{name:"전현후",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},{name:"김영빈",color:"황성"},{name:"홍연주",color:"황성"},{name:"주아연",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"16:40", place:"황성KCC", names:[{name:"김시헌",color:"황성"},{name:"선재역",color:"황성"}] },
+    { time:"16:50", place:"이린한정문", names:[{name:"구청건",color:"황성"}] },
+    { time:"16:50", place:"이린한후문", names:[{name:"김지훈",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"금창새헌", names:[{name:"김은호",color:"하원"},{name:"김사은",color:"하원"}] },
+    { time:"17:15", place:"새청비스정류장", names:[{name:"최원훈",color:"하원"}] },
+    { time:"17:25", place:"현곡푸지차정류장", names:[{name:"한채희",color:"하원"},{name:"한아윤",color:"하원"},{name:"김가연",color:"하원"},{name:"노자한",color:"하원"},{name:"이서은",color:"하원"}] },
+    { time:"17:25", place:"선유새변청류장", names:[{name:"김은서",color:"하원"},{name:"선유환",color:"하원"},{name:"유주헌",color:"하원"}] },
+    { time:"17:40", place:"자이트레", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:50", place:"금창신한토탈107동", names:[{name:"한은진",color:"하원"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"신한토탈107동", names:[{name:"하진조",color:"하원"}] },
+    { time:"18:25", place:"선유새변청류장", names:[{name:"남하연",color:"하원"},{name:"최수빈",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:10", place:"이린한정문", names:[{name:"김주환",color:"하원"},{name:"정장해",color:"하원"}] },
+    { time:"19:15", place:"정수4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:20", place:"현곡푸지차", names:[{name:"손원우",color:"하원"},{name:"구하은",color:"하원"},{name:"박지민",color:"하원"}] }
+  ]},
+  { hour:"20:00", type:"하원", stops:[
+    { time:"20:40", place:"금창신한토탈107동", names:[{name:"한은진",color:"하원"}] },
+    { time:"20:50", place:"자이트레", names:[{name:"박승윤",color:"하원"}] }
+  ]},
+  { hour:"22:50", type:"하원", stops:[
+    { time:"23:00", place:"자이트레", names:[{name:"서하민",color:"하원"}] }
+  ]}
+],
+목: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:50", place:"금창초정문", names:[{name:"최효승",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:40", place:"다신2차후문", names:[{name:"이에지",color:"황성"}] },
+    { time:"14:50", place:"이린한후문", names:[{name:"최우천",color:"황성"},{name:"정다연",color:"황성"},{name:"김하눈",color:"황성"},{name:"김바다",color:"황성"},{name:"김시아",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"금창빌나라태권도앞", names:[{name:"최효승",color:"하원"}] },
+    { time:"15:35", place:"유림초정문", names:[{name:"권나일",color:"엘리트"},{name:"김삼헌",color:"황성"}] },
+    { time:"15:45", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"정도유",color:"하원"},{name:"정현준",color:"하원"},{name:"정현서",color:"하원"},{name:"송명인",color:"하원"}] },
+    { time:"15:50", place:"이린한후문", names:[{name:"이채민",color:"황성"},{name:"이유진",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:20", place:"두산정문", names:[{name:"전현후",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},{name:"홍연주",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"16:40", place:"황성KCC", names:[{name:"김시헌",color:"황성"}] },
+    { time:"16:50", place:"이린한후문", names:[{name:"박승지",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"금창새헌", names:[{name:"김은호",color:"하원"},{name:"김사은",color:"하원"}] },
+    { time:"17:15", place:"새청비스정류장", names:[{name:"최원훈",color:"하원"}] },
+    { time:"17:25", place:"현곡푸지차정류장", names:[{name:"한채희",color:"하원"},{name:"한아윤",color:"하원"},{name:"김가연",color:"하원"},{name:"노자한",color:"하원"},{name:"이서은",color:"하원"}] },
+    { time:"17:40", place:"자이트레", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:50", place:"금창신한토탈107동", names:[{name:"최효단",color:"하원"},{name:"박서윤",color:"하원"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"신한토탈107동", names:[{name:"하진조",color:"하원"}] },
+    { time:"18:25", place:"선유새변청류장", names:[{name:"김지유",color:"하원"},{name:"김사청",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:10", place:"이린한정문", names:[{name:"김주환",color:"하원"}] },
+    { time:"19:15", place:"정수4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:20", place:"현곡푸지차", names:[{name:"손원우",color:"하원"},{name:"구하은",color:"하원"},{name:"박지민",color:"하원"}] }
+  ]},
+  { hour:"20:00", type:"하원", stops:[
+    { time:"20:20", place:"현곡푸지차", names:[{name:"이지훈",color:"하원"}] },
+    { time:"20:20", place:"자이트레", names:[{name:"서하민",color:"하원"}] },
+    { time:"20:50", place:"현곡푸지차정문", names:[{name:"신수한",color:"하원"}] },
+    { time:"20:50", place:"현곡푸지차", names:[{name:"박영우",color:"하원"}] }
+  ]}
+],
+금: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:50", place:"금창초정문", names:[{name:"최효승",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:55", place:"유림초정문", names:[{name:"김태은",color:"엘리트"},{name:"홍지민",color:"엘리트"},{name:"신진주",color:"황성"},{name:"정헌준",color:"황성"},{name:"송명인",color:"황성"},{name:"김하성",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:10", place:"금창빌나라태권도앞", names:[{name:"최효승",color:"하원"}] },
+    { time:"15:45", place:"두산정문", names:[{name:"정은재",color:"하원"},{name:"정도유",color:"하원"}] },
+    { time:"15:50", place:"유림초정문", names:[{name:"박하진",color:"황성"},{name:"이지연",color:"황성"},{name:"황윤솔",color:"황성"},{name:"박예솔",color:"황성"},{name:"유서진",color:"황성"}] },
+    { time:"15:50", place:"유림초정문", names:[{name:"울서진",color:"황성"},{name:"이지이",color:"황성"},{name:"이채민",color:"황성"},{name:"이용진",color:"황성"},{name:"이지로",color:"황성"},{name:"박예은",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:20", place:"두산정문", names:[{name:"전현후",color:"황성"},{name:"전태희",color:"황성"},{name:"이우경",color:"황성"},{name:"박서인",color:"황성"},{name:"김세은",color:"황성"},{name:"홍연주",color:"황성"},{name:"신진주",color:"황성"}] },
+    { time:"16:40", place:"황성KCC", names:[{name:"김시헌",color:"황성"},{name:"구경건",color:"황성"}] },
+    { time:"16:50", place:"이린한후문", names:[{name:"박승지",color:"황성"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"유림초정문", names:[{name:"은정옥",color:"황성"},{name:"유서진",color:"황성"},{name:"이채민",color:"황성"},{name:"이용진",color:"황성"},{name:"이지로",color:"황성"},{name:"이지이",color:"황성"},{name:"박예은",color:"황성"},{name:"이지호",color:"황성"}] },
+    { time:"17:15", place:"이린한후문", names:[{name:"은정옥",color:"황성"}] },
+    { time:"17:20", place:"황성초후문", names:[{name:"권나일",color:"엘리트"}] },
+    { time:"17:20", place:"이린한후문", names:[{name:"이채민",color:"황성"},{name:"이유진",color:"황성"}] },
+    { time:"17:40", place:"동천푸지차", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:40", place:"이린한정문", names:[{name:"신정옥",color:"황성"},{name:"유서진",color:"황성"},{name:"이지이",color:"황성"},{name:"이채민",color:"황성"},{name:"이용진",color:"황성"},{name:"이지호",color:"황성"}] },
+    { time:"17:50", place:"이린한후문", names:[{name:"은희나",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"혼합", stops:[
+    { time:"18:10", place:"현곡GS편의점", names:[{name:"이서은",color:"하원"}] },
+    { time:"18:15", place:"전단자아파트104호", names:[{name:"박서연",color:"하원"}] },
+    { time:"18:15", place:"금창탈탈107동", names:[{name:"한은진",color:"하원"}] },
+    { time:"18:15", place:"이린한정문", names:[{name:"이다인",color:"하원"},{name:"김도연",color:"하원"},{name:"노유환",color:"하원"}] },
+    { time:"18:25", place:"새변청류장", names:[{name:"남하연",color:"하원"},{name:"최수빈",color:"하원"}] }
+  ]}
+]
+},
+
+// ──────────────────────────────────────────────
+// 5호차
+// ──────────────────────────────────────────────
+5: {
+월: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:45", place:"한국초정문", names:[{name:"최희의",color:"황성"},{name:"강나신",color:"황성"},{name:"노자인",color:"황성"},{name:"노자현",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:30", place:"한국초정문", names:[{name:"김나비",color:"황성"}] },
+    { time:"14:35", place:"한국초자녀", names:[{name:"나예환",color:"황성"}] },
+    { time:"14:40", place:"한국초정문", names:[{name:"정나비",color:"황성"}] },
+    { time:"14:55", place:"새계비스스팅류장", names:[{name:"경승실",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:20", place:"한국푸지차자녀", names:[{name:"노자인",color:"하원"}] },
+    { time:"15:40", place:"한국초정문", names:[{name:"최희의",color:"하원"},{name:"강나신",color:"하원"},{name:"김나신",color:"하원"},{name:"노자한",color:"하원"}] },
+    { time:"15:45", place:"한국초자녀문", names:[{name:"전예원",color:"황성"},{name:"아예함",color:"황성"},{name:"장가연",color:"황성"},{name:"노자한",color:"황성"}] },
+    { time:"15:45", place:"한국초자녀", names:[{name:"도목도",color:"황성"}] },
+    { time:"15:45", place:"한국GS나도",  names:[{name:"이용",color:"황성"}] },
+    { time:"15:55", place:"산탄탈107동", names:[{name:"진도웅",color:"황성"},{name:"최선청",color:"황성"},{name:"김시청",color:"황성"},{name:"진지청",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:10", place:"유릉차정문", names:[{name:"강다양",color:"황성"},{name:"정다절",color:"황성"},{name:"정다양",color:"황성"},{name:"이다영",color:"황성"}] },
+    { time:"16:10", place:"이린한후문", names:[{name:"강다양",color:"황성"}] },
+    { time:"16:15", place:"세계비스스팅류장", names:[{name:"경승실",color:"하원"}] },
+    { time:"16:15", place:"새계비스스팅류장", names:[{name:"이다영",color:"황성"},{name:"나예환",color:"황성"},{name:"안소유",color:"황성"}] },
+    { time:"16:25", place:"복화재정청류장", names:[{name:"박지환",color:"황성"},{name:"이어영",color:"황성"},{name:"나예환",color:"황성"},{name:"안소유",color:"황성"},{name:"신진한",color:"황성"}] },
+    { time:"16:45", place:"복화재정청류장동", names:[{name:"박지환",color:"하원"}] },
+    { time:"16:45", place:"금창탈107동", names:[{name:"진도웅",color:"하원"},{name:"김처원",color:"하원"},{name:"김앤서",color:"하원"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"유름추진", names:[{name:"황윤솔",color:"하원"},{name:"박예솔",color:"하원"}] },
+    { time:"17:15", place:"이린한후문", names:[{name:"선요미",color:"황성"},{name:"유서진",color:"황성"},{name:"이채민",color:"황성"},{name:"이용진",color:"황성"},{name:"이지호",color:"황성"}] },
+    { time:"17:20", place:"웰스테이트", names:[{name:"최유나",color:"황성"}] },
+    { time:"17:40", place:"롱롱초후105동", names:[{name:"박예은",color:"황성"},{name:"이아예",color:"황성"}] },
+    { time:"17:40", place:"한싸자아파트정문", names:[{name:"수자청",color:"황성"},{name:"이아예",color:"황성"},{name:"박소정",color:"황성"},{name:"수지이",color:"황성"}] },
+    { time:"17:45", place:"한싸자아파트", names:[{name:"김사채",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"혼합", stops:[
+    { time:"18:15", place:"롱롱KCC", names:[{name:"김사청",color:"황성"},{name:"신채원",color:"황성"}] },
+    { time:"18:15", place:"이린한후문", names:[{name:"유다인",color:"황성"},{name:"김도연",color:"황성"},{name:"노유환",color:"황성"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:15", place:"롱롱KCC", names:[{name:"김시진",color:"하원"},{name:"신채원",color:"하원"}] },
+    { time:"19:15", place:"두산탈탈청", names:[{name:"이서언",color:"하원"}] },
+    { time:"19:15", place:"정수4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:20", place:"웰스테이트", names:[{name:"최유나",color:"하원"}] }
+  ]},
+  { hour:"20:00", type:"하원", stops:[
+    { time:"20:10", place:"유름추진CU앞", names:[{name:"희진솔",color:"하원"}] },
+    { time:"20:10", place:"자이트레", names:[{name:"서하민",color:"하원"}] },
+    { time:"20:20", place:"롱롱초후105동", names:[{name:"박예은",color:"하원"},{name:"이아예",color:"하원"}] },
+    { time:"20:30", place:"롱롱KCC초후", names:[{name:"이아예",color:"하원"},{name:"박소정",color:"하원"}] }
+  ]}
+],
+화: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:45", place:"한국초정문", names:[{name:"최희의",color:"황성"},{name:"강나신",color:"황성"},{name:"노자인",color:"황성"},{name:"노자현",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:30", place:"한국초정문", names:[{name:"김나비",color:"황성"}] },
+    { time:"14:35", place:"한국초자녀", names:[{name:"나예환",color:"황성"},{name:"안소유",color:"황성"}] },
+    { time:"14:40", place:"한국초정문", names:[{name:"정나비",color:"황성"},{name:"정나영",color:"황성"}] },
+    { time:"14:55", place:"새계비스스팅류장", names:[{name:"경승실",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:20", place:"한국푸지차자녀", names:[{name:"노자인",color:"하원"}] },
+    { time:"15:40", place:"한국초정문", names:[{name:"최희의",color:"하원"},{name:"강나신",color:"하원"},{name:"노자한",color:"하원"}] },
+    { time:"15:45", place:"한국초자녀문", names:[{name:"전예원",color:"황성"},{name:"아예함",color:"황성"},{name:"장가연",color:"황성"}] },
+    { time:"15:45", place:"한국GS나도", names:[{name:"이용",color:"황성"}] },
+    { time:"15:55", place:"산탄탈107동", names:[{name:"진도웅",color:"황성"},{name:"최선청",color:"황성"},{name:"김시청",color:"황성"},{name:"진지청",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:10", place:"이린한후문", names:[{name:"강다양",color:"황성"},{name:"정다절",color:"황성"},{name:"정다양",color:"황성"}] },
+    { time:"16:15", place:"새계비스스팅류장", names:[{name:"경승실",color:"하원"}] },
+    { time:"16:25", place:"복화재정청류장", names:[{name:"박지환",color:"황성"},{name:"이어영",color:"황성"},{name:"나예환",color:"황성"},{name:"안소유",color:"황성"},{name:"신진한",color:"황성"}] },
+    { time:"16:45", place:"복화재정청류장동", names:[{name:"박지환",color:"하원"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"이린한후문", names:[{name:"선요미",color:"황성"},{name:"유서진",color:"황성"},{name:"이채민",color:"황성"}] },
+    { time:"17:20", place:"웰스테이트", names:[{name:"최유나",color:"황성"}] },
+    { time:"17:40", place:"롱롱초후105동", names:[{name:"박예은",color:"황성"},{name:"이아예",color:"황성"}] },
+    { time:"17:40", place:"한싸자아파트정문", names:[{name:"수자청",color:"황성"},{name:"이아예",color:"황성"},{name:"박소정",color:"황성"}] },
+    { time:"17:45", place:"한싸자아파트", names:[{name:"한자아파트스팅",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"롱롱KCC", names:[{name:"김사청",color:"하원"},{name:"신채원",color:"하원"}] },
+    { time:"18:15", place:"이린한정문", names:[{name:"이다인",color:"하원"},{name:"김도연",color:"하원"},{name:"노유환",color:"하원"}] }
+  ]}
+],
+수: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:45", place:"한국초정문", names:[{name:"최희의",color:"황성"},{name:"강나신",color:"황성"},{name:"노자인",color:"황성"},{name:"노자현",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:30", place:"한국초정문", names:[{name:"김나비",color:"황성"}] },
+    { time:"14:35", place:"한국초자녀", names:[{name:"나예환",color:"황성"},{name:"안소유",color:"황성"}] },
+    { time:"14:40", place:"한국초정문", names:[{name:"정나비",color:"황성"}] },
+    { time:"14:55", place:"새계비스스팅류장", names:[{name:"경승실",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:20", place:"한국푸지차자녀", names:[{name:"노자인",color:"하원"}] },
+    { time:"15:45", place:"한국초자녀문", names:[{name:"전예원",color:"황성"},{name:"아예함",color:"황성"},{name:"장가연",color:"황성"}] },
+    { time:"15:55", place:"산탄탈107동", names:[{name:"진도웅",color:"황성"},{name:"최선청",color:"황성"},{name:"김시청",color:"황성"},{name:"진지청",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:10", place:"이린한후문", names:[{name:"강다양",color:"황성"},{name:"정다절",color:"황성"}] },
+    { time:"16:15", place:"새계비스스팅류장", names:[{name:"경승실",color:"하원"}] },
+    { time:"16:25", place:"복화재정청류장", names:[{name:"박지환",color:"황성"},{name:"이어영",color:"황성"},{name:"나예환",color:"황성"},{name:"안소유",color:"황성"},{name:"신진한",color:"황성"}] },
+    { time:"16:45", place:"복화재정청류장동", names:[{name:"박지환",color:"하원"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"유름추진", names:[{name:"황윤솔",color:"하원"},{name:"박예솔",color:"하원"}] },
+    { time:"17:20", place:"웰스테이트", names:[{name:"최유나",color:"황성"}] },
+    { time:"17:40", place:"롱롱초후105동", names:[{name:"박예은",color:"황성"},{name:"이아예",color:"황성"}] },
+    { time:"17:40", place:"한싸자아파트정문", names:[{name:"수자청",color:"황성"},{name:"이아예",color:"황성"},{name:"박소정",color:"황성"},{name:"수지이",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"롱롱KCC", names:[{name:"김사청",color:"하원"},{name:"신채원",color:"하원"}] }
+  ]}
+],
+목: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:45", place:"한국초정문", names:[{name:"최희의",color:"황성"},{name:"강나신",color:"황성"},{name:"노자인",color:"황성"},{name:"노자현",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:30", place:"한국초정문", names:[{name:"김나비",color:"황성"}] },
+    { time:"14:35", place:"한국초자녀", names:[{name:"나예환",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:20", place:"한국초자녀", names:[{name:"노자인",color:"하원"}] },
+    { time:"15:40", place:"한국초정문", names:[{name:"이인한",color:"황성"},{name:"이우민",color:"황성"},{name:"강가연",color:"황성"},{name:"노자한",color:"황성"}] },
+    { time:"15:50", place:"한국초자녀", names:[{name:"윤일솔",color:"황성"},{name:"이지이",color:"황성"},{name:"이채민",color:"황성"},{name:"박예은",color:"황성"},{name:"유서진",color:"황성"}] },
+    { time:"15:55", place:"산탄탈107동", names:[{name:"진도웅",color:"황성"},{name:"최선청",color:"황성"},{name:"김시청",color:"황성"},{name:"진지청",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:40", place:"한국초1차", names:[{name:"공이양",color:"황성"},{name:"박다양",color:"황성"},{name:"정다영",color:"황성"},{name:"안서이",color:"황성"},{name:"신한진",color:"황성"}] },
+    { time:"16:40", place:"세계비스스팅류장", names:[{name:"박지환",color:"황성"},{name:"이애영",color:"황성"},{name:"이쪽아래",color:"황성"}] },
+    { time:"16:55", place:"금창탈107동", names:[{name:"진도웅",color:"하원"},{name:"최선청",color:"하원"},{name:"김처원",color:"하원"},{name:"한시청",color:"하원"} ] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"이린한후문", names:[{name:"선요미",color:"황성"},{name:"유서진",color:"황성"},{name:"이채민",color:"황성"}] },
+    { time:"17:20", place:"웰스테이트", names:[{name:"최유나",color:"황성"}] },
+    { time:"17:40", place:"롱롱초후105동", names:[{name:"박예은",color:"황성"},{name:"이아예",color:"황성"}] },
+    { time:"17:45", place:"한싸자아파트", names:[{name:"한자아파트스팅류",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:15", place:"현곡GS편의점", names:[{name:"이서은",color:"하원"}] },
+    { time:"18:15", place:"이린한정문", names:[{name:"이다인",color:"하원"},{name:"김도연",color:"하원"},{name:"노유환",color:"하원"}] }
+  ]}
+],
+금: [
+  { hour:"13:00", type:"등원", stops:[
+    { time:"13:45", place:"한국초정문", names:[{name:"최희의",color:"황성"},{name:"강나신",color:"황성"},{name:"노자인",color:"황성"},{name:"노자현",color:"황성"}] }
+  ]},
+  { hour:"14:00", type:"등원", stops:[
+    { time:"14:30", place:"한국초정문", names:[{name:"김나비",color:"황성"}] },
+    { time:"14:35", place:"한국초자녀", names:[{name:"나예환",color:"황성"}] },
+    { time:"14:55", place:"새계비스스팅류장", names:[{name:"경승실",color:"황성"}] }
+  ]},
+  { hour:"15:00", type:"혼합", stops:[
+    { time:"15:20", place:"한국푸지차자녀", names:[{name:"노자인",color:"하원"}] },
+    { time:"15:45", place:"한국초자녀문", names:[{name:"전예원",color:"황성"},{name:"아예함",color:"황성"},{name:"장가연",color:"황성"}] },
+    { time:"15:55", place:"산탄탈107동", names:[{name:"진도웅",color:"황성"},{name:"최선청",color:"황성"},{name:"김시청",color:"황성"},{name:"진지청",color:"황성"}] }
+  ]},
+  { hour:"16:00", type:"혼합", stops:[
+    { time:"16:10", place:"이린한후문", names:[{name:"강다양",color:"황성"},{name:"정다절",color:"황성"}] },
+    { time:"16:15", place:"새계비스스팅류장", names:[{name:"경승실",color:"하원"}] },
+    { time:"16:25", place:"복화재정청류장", names:[{name:"박지환",color:"황성"},{name:"이어영",color:"황성"},{name:"나예환",color:"황성"},{name:"안소유",color:"황성"}] },
+    { time:"16:45", place:"복화재정청류장동", names:[{name:"박지환",color:"하원"}] }
+  ]},
+  { hour:"17:00", type:"혼합", stops:[
+    { time:"17:15", place:"이린한후문", names:[{name:"선요미",color:"황성"},{name:"유서진",color:"황성"}] },
+    { time:"17:23", place:"이린한후문CU앞", names:[{name:"박승윤",color:"하원"}] },
+    { time:"17:40", place:"롱롱초후105동", names:[{name:"박예은",color:"황성"},{name:"이아예",color:"황성"}] },
+    { time:"17:45", place:"한싸자아파트", names:[{name:"롱롱KCC청류장",color:"황성"}] }
+  ]},
+  { hour:"18:00", type:"하원", stops:[
+    { time:"18:10", place:"금창GS편의점 앞", names:[{name:"박서연",color:"하원"}] },
+    { time:"18:15", place:"전단자아파트104동", names:[{name:"박지환",color:"하원"}] },
+    { time:"18:15", place:"세계비스청류장", names:[{name:"박다양",color:"하원"},{name:"안서이",color:"하원"},{name:"신한진",color:"하원"}] },
+    { time:"18:25", place:"새변청류장", names:[{name:"남하연",color:"하원"},{name:"최수빈",color:"하원"}] }
+  ]},
+  { hour:"19:00", type:"하원", stops:[
+    { time:"19:15", place:"롱롱KCC", names:[{name:"김시진",color:"하원"},{name:"신채원",color:"하원"}] },
+    { time:"19:15", place:"두산탈탈청", names:[{name:"이서언",color:"하원"}] },
+    { time:"19:15", place:"정수4차", names:[{name:"최이윤",color:"하원"}] },
+    { time:"19:25", place:"복화재청류장", names:[{name:"이다영",color:"하원"}] }
+  ]}
+]
+}
+};
+
+// ── 앱 로직 ──
+let car = 1, day = '월';
+
+function selectCar(n) {
+  car = n;
+  document.querySelectorAll('.car-btn').forEach((b,i) => b.classList.toggle('active',[1,3,5][i]===n));
+  render();
+}
+function selectDay(d) {
+  day = d;
+  document.querySelectorAll('.day-btn').forEach(b => b.classList.toggle('active', b.textContent === d+'요일'));
+  render();
+}
+
+function colorClass(c) {
+  return c === '엘리트' ? 'el' : c === '하원' ? 'ha' : 'hw';
+}
+function headerClass(t) {
+  return t === '등원' ? 'depart' : t === '하원' ? 'arrive' : 'mixed';
+}
+
+function render() {
+  const el = document.getElementById('content');
+  const blocks = DATA[car] && DATA[car][day];
+  if (!blocks || !blocks.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">📋</div><div class="empty-text">스케줄 데이터가 없습니다.<br>데이터를 입력해주세요.</div></div>`;
+    return;
+  }
+  const now = new Date();
+  const nowMin = now.getHours()*60 + now.getMinutes();
+  el.innerHTML = blocks.map(block => {
+    const [h,m] = block.hour.split(':').map(Number);
+    const bMin = h*60+m;
+    const isCurrent = nowMin >= bMin && nowMin < bMin+60;
+    const stops = block.stops.map(s =>
+      `<div class="stop">
+        <div class="s-time">${s.time}</div>
+        <div class="s-body">
+          <div class="s-place">${s.place}</div>
+          <div class="s-names">${s.names.map(n=>`<span class="${colorClass(n.color)}">${n.name}</span>`).join(' · ')}</div>
+        </div>
+      </div>`
+    ).join('');
+    return `<div class="time-block">
+      <div class="block-header ${headerClass(block.type)}">
+        <span>${block.hour}</span>
+        <span class="type-pill">${block.type}</span>
+        ${isCurrent ? '<span class="now-pill">현재 운행중</span>' : ''}
+      </div>
+      ${stops}
+    </div>`;
+  }).join('');
+}
+
+// 시계
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  const days = ['일','월','화','수','목','금','토'];
+  document.getElementById('clockDisplay').textContent = `${days[now.getDay()]}요일 ${h}:${m}`;
+}
+setInterval(updateClock, 10000);
+updateClock();
+
+// 오늘 요일 자동 선택
+const todayIdx = new Date().getDay();
+const dayMap = {1:'월',2:'화',3:'수',4:'목',5:'금'};
+if (dayMap[todayIdx]) selectDay(dayMap[todayIdx]);
+else render();
+</script>
+</body>
+</html>
